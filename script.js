@@ -1,0 +1,1143 @@
+/*!
+ * Vertex Web — Pure Vanilla JavaScript (ES6+)
+ * Zero external libraries or runtime frameworks.
+ */
+(function () {
+  'use strict';
+
+  var WHATSAPP_NUMBER = '556174012179';
+
+  function buildWhatsAppLink(message) {
+    return 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(message);
+  }
+
+  function formatBRL(value) {
+    return Number(value).toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+      maximumFractionDigits: 0,
+    });
+  }
+
+  /* ========================================================================
+     1. Smooth Anchor Scrolling (easeInOutQuint + interruptible + accessible)
+     ======================================================================== */
+  function initSmoothScroll() {
+    var INTERRUPT_KEYS = {
+      ArrowUp: true,
+      ArrowDown: true,
+      PageUp: true,
+      PageDown: true,
+      Home: true,
+      End: true,
+      ' ': true,
+    };
+
+    var activeRafId = null;
+    var activeAbortCleanup = null;
+
+    function easeInOutQuint(t) {
+      return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
+    }
+
+    function cancelActiveScroll() {
+      if (activeRafId !== null) {
+        window.cancelAnimationFrame(activeRafId);
+        activeRafId = null;
+      }
+      if (activeAbortCleanup) {
+        activeAbortCleanup();
+        activeAbortCleanup = null;
+      }
+    }
+
+    function getHeaderOffset(extraOffset) {
+      if (window.innerWidth < 768) {
+        return Math.min(extraOffset, 16);
+      }
+      var header = document.getElementById('site-header') || document.querySelector('header');
+      if (!header) return 96;
+      return Math.round(header.getBoundingClientRect().bottom + extraOffset);
+    }
+
+    function focusTargetElement(target) {
+      var hadTabIndex = target.hasAttribute('tabindex');
+      if (!hadTabIndex) {
+        target.setAttribute('tabindex', '-1');
+      }
+      if (typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+      if (!hadTabIndex) {
+        var cleanupTabIndex = function () {
+          target.removeAttribute('tabindex');
+          target.removeEventListener('blur', cleanupTabIndex);
+        };
+        target.addEventListener('blur', cleanupTabIndex);
+      }
+    }
+
+    function scrollToTarget(hashOrId) {
+      var normalizedId = hashOrId.charAt(0) === '#' ? hashOrId.slice(1) : hashOrId;
+      if (!normalizedId) return false;
+
+      var target = document.getElementById(normalizedId);
+      if (!target) return false;
+
+      cancelActiveScroll();
+
+      var headerOffset = normalizedId === 'inicio' ? 0 : getHeaderOffset(20);
+      var rawTop = target.getBoundingClientRect().top + window.scrollY - headerOffset;
+      var maxScrollableY = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      var targetY =
+        normalizedId === 'inicio'
+          ? 0
+          : Math.min(maxScrollableY, Math.max(0, Math.round(rawTop)));
+
+      var hash = '#' + normalizedId;
+      if (window.location.hash !== hash && window.history && window.history.pushState) {
+        window.history.pushState(null, '', hash);
+      }
+
+      var prefersReducedMotion =
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      var startY = window.scrollY;
+      var distance = targetY - startY;
+
+      if (prefersReducedMotion || Math.abs(distance) < 2) {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        focusTargetElement(target);
+        return true;
+      }
+
+      var duration = Math.min(1150, Math.max(680, Math.round(520 + Math.abs(distance) * 0.22)));
+      var startTime = null;
+
+      var onInterrupt = function () {
+        cancelActiveScroll();
+      };
+      var onKeyDown = function (e) {
+        if (INTERRUPT_KEYS[e.key]) {
+          cancelActiveScroll();
+        }
+      };
+
+      window.addEventListener('wheel', onInterrupt, { passive: true });
+      window.addEventListener('touchstart', onInterrupt, { passive: true });
+      window.addEventListener('keydown', onKeyDown, { passive: true });
+
+      activeAbortCleanup = function () {
+        window.removeEventListener('wheel', onInterrupt);
+        window.removeEventListener('touchstart', onInterrupt);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+
+      function step(timestamp) {
+        if (startTime === null) startTime = timestamp;
+        var elapsed = timestamp - startTime;
+        var progress = Math.min(1, elapsed / duration);
+        var eased = easeInOutQuint(progress);
+
+        window.scrollTo({
+          top: startY + distance * eased,
+          behavior: 'instant',
+        });
+
+        if (progress < 1) {
+          activeRafId = window.requestAnimationFrame(step);
+        } else {
+          window.scrollTo({ top: targetY, behavior: 'instant' });
+          cancelActiveScroll();
+          focusTargetElement(target);
+        }
+      }
+
+      activeRafId = window.requestAnimationFrame(step);
+      return true;
+    }
+
+    document.addEventListener('click', function (event) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var anchor = target.closest('a[href^="#"]');
+      if (!anchor) return;
+
+      var href = anchor.getAttribute('href');
+      if (!href || href.length <= 1) return;
+
+      if (scrollToTarget(href)) {
+        event.preventDefault();
+      }
+    });
+  }
+
+  /* ========================================================================
+     2. Scroll Reveal (Blur-to-Sharp Stagger)
+     ======================================================================== */
+  function initScrollReveal() {
+    var targets = document.querySelectorAll('[data-reveal]');
+    if (!targets.length) return;
+
+    function revealImmediatelyInViewport() {
+      var vh = window.innerHeight || 800;
+      targets.forEach(function (el) {
+        var rect = el.getBoundingClientRect();
+        if (rect.top < vh && rect.bottom > 0) {
+          el.classList.add('is-visible');
+        }
+      });
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      targets.forEach(function (el) {
+        el.classList.add('is-visible');
+      });
+      return;
+    }
+
+    revealImmediatelyInViewport();
+
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.01, rootMargin: '0px 0px -16px 0px' }
+    );
+
+    targets.forEach(function (el) {
+      if (!el.classList.contains('is-visible')) {
+        observer.observe(el);
+      }
+    });
+  }
+
+  /* ========================================================================
+     3. Navbar Scroll Morphing
+     ======================================================================== */
+  function initNavbar() {
+    var header = document.getElementById('site-header');
+    if (!header) return;
+
+    var rafId = null;
+    var lastState = null;
+
+    function syncScroll() {
+      rafId = null;
+      var next = window.scrollY > 48;
+      if (next !== lastState) {
+        lastState = next;
+        header.classList.toggle('is-scrolled', next);
+      }
+    }
+
+    function onScroll() {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(syncScroll);
+      }
+    }
+
+    syncScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+  }
+
+  /* ========================================================================
+     4. Scroll-Illuminated Word Manifesto (#depoimentos)
+     ======================================================================== */
+  function initManifestoWords() {
+    var triggerEl = document.getElementById('manifesto-trigger');
+    var textEl = document.getElementById('manifesto-text');
+    if (!triggerEl || !textEl) return;
+
+    var rawText = textEl.textContent.trim().replace(/\s+/g, ' ');
+    if (!rawText) return;
+
+    var words = rawText.split(' ');
+    var fragment = document.createDocumentFragment();
+    var spans = [];
+
+    words.forEach(function (word, idx) {
+      var span = document.createElement('span');
+      span.className = 'manifesto-word';
+      span.style.opacity = '0.25';
+      span.textContent = word + (idx < words.length - 1 ? ' ' : '');
+      spans.push(span);
+      fragment.appendChild(span);
+    });
+
+    textEl.textContent = '';
+    textEl.appendChild(fragment);
+
+    var rafId = null;
+    var lastProgress = -1;
+
+    function updateProgress() {
+      rafId = null;
+      var rect = triggerEl.getBoundingClientRect();
+      var viewportH = window.innerHeight || 800;
+      var start = viewportH * 0.82;
+      var end = viewportH * 0.22;
+      var progress = Math.min(1, Math.max(0, (start - rect.top) / Math.max(1, start - end)));
+
+      if (Math.abs(progress - lastProgress) < 0.005 && progress !== 0 && progress !== 1) {
+        return;
+      }
+      lastProgress = progress;
+
+      for (var i = 0; i < spans.length; i++) {
+        var wordStart = i / spans.length;
+        var wordEnd = (i + 1.5) / spans.length;
+        var local = Math.min(1, Math.max(0, (progress - wordStart) / Math.max(0.01, wordEnd - wordStart)));
+        spans[i].style.opacity = (0.25 + local * 0.75).toFixed(3);
+      }
+    }
+
+    function onScroll() {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateProgress);
+      }
+    }
+
+    updateProgress();
+    window.addEventListener('scroll', onScroll, { passive: true });
+  }
+
+  /* ========================================================================
+     5. Portfolio Niche Switcher & Interactive 3D Titanium Phone
+     ======================================================================== */
+  function initPortfolioShowcase() {
+    var NICHE_SHOWCASES = {
+      estetica: {
+        segment: 'Saúde & Estética Avançada',
+        brandName: 'Bella Estética · Saúde & Beleza',
+        domain: 'bellaestetica.com.br',
+        previewImage: './assets/images/portfolio/estetica.webp',
+        previewAlt: 'Preview do site Bella Estética desenvolvido para clínica de estética',
+        headline: 'Cuidado que transforma. Confiança que inspira.',
+        ctaText: 'Quero um assim',
+        focusLabel: 'Foco do projeto',
+        focusDetail: 'Acolhimento visual e agendamento direto de avaliação no WhatsApp.',
+        highlights: [
+          'Apresentação clara dos procedimentos com foco em segurança e credibilidade',
+          'Seleção guiada do tratamento antes de iniciar a conversa no WhatsApp',
+        ],
+        mobileActions: ['Harmonização Facial', 'Tratamentos', 'Agendar Avaliação'],
+        whatsappMessage: 'Olá! Vi o modelo de Clínica de Estética e quero um site assim.',
+      },
+      barbearia: {
+        segment: 'Cuidados Masculinos & Assinatura',
+        brandName: 'Projeto Barbearia',
+        domain: 'projetobarbearia.com.br',
+        previewImage: './assets/images/portfolio/barbearia.webp',
+        previewAlt: 'Preview do site Projeto Barbearia desenvolvido pela Vertex Web',
+        headline: 'Mais que um corte, uma experiência feita para você.',
+        ctaText: 'Quero um assim',
+        focusLabel: 'Foco do projeto',
+        focusDetail: 'Autoridade do ambiente e reserva de horário sem atrito pelo celular.',
+        highlights: [
+          'Identidade marcante que valoriza o espaço, equipe e experiência presencial',
+          'Apresentação objetiva de serviços avulsos, produtos e planos recorrentes',
+        ],
+        mobileActions: ['Agendar Horário', 'Ver Serviços', 'Planos VIP'],
+        whatsappMessage: 'Olá! Vi o modelo de Barbearia e quero um site assim.',
+      },
+      consultoria: {
+        segment: 'Serviços Corporativos & B2B',
+        brandName: 'Consultoria B2B · Estratégia & Processos',
+        domain: 'consultoriab2b.com.br',
+        previewImage: './assets/images/portfolio/consultoria-b2b.webp',
+        previewAlt: 'Preview do site de Consultoria B2B desenvolvido pela Vertex Web',
+        headline: 'Consultoria estratégica para empresas que buscam crescimento sustentável.',
+        ctaText: 'Quero um assim',
+        focusLabel: 'Foco do projeto',
+        focusDetail: 'Posicionamento executivo para agendamento de reuniões qualificadas.',
+        highlights: [
+          'Narrativa sóbria orientada a processos, clareza de entrega e confiança B2B',
+          'Bloco de empresas atendidas e diferenciais logo na primeira dobra',
+        ],
+        mobileActions: ['Agendar Reunião', 'Cases B2B', 'Nossa Abordagem'],
+        whatsappMessage: 'Olá! Vi o modelo de Consultoria B2B e quero um site assim.',
+      },
+    };
+
+    var tabs = document.querySelectorAll('[data-niche]');
+    var domainEl = document.getElementById('portfolio-domain');
+    var segmentEl = document.getElementById('portfolio-segment');
+    var previewImg = document.getElementById('portfolio-preview-img');
+    var brandEl = document.getElementById('portfolio-brand');
+    var headlineEl = document.getElementById('portfolio-headline');
+    var waBtn = document.getElementById('portfolio-wa-btn');
+    var ctaLabelEl = document.getElementById('portfolio-cta-label');
+    var focusLabelEl = document.getElementById('portfolio-focus-label');
+    var focusDetailEl = document.getElementById('portfolio-focus-detail');
+    var hl0El = document.getElementById('portfolio-hl-0');
+    var hl1El = document.getElementById('portfolio-hl-1');
+    var phoneImg = document.getElementById('phone-preview-img');
+    var phoneBrandEl = document.getElementById('phone-brand');
+    var phoneActionBtns = document.querySelectorAll('#phone-actions-list [data-action-idx]');
+
+    function selectMobileAction(index) {
+      phoneActionBtns.forEach(function (btn) {
+        var btnIdx = Number(btn.getAttribute('data-action-idx'));
+        btn.classList.toggle('is-selected', btnIdx === index);
+      });
+    }
+
+    function selectNiche(key) {
+      var niche = NICHE_SHOWCASES[key] || NICHE_SHOWCASES.estetica;
+
+      tabs.forEach(function (tab) {
+        var active = tab.getAttribute('data-niche') === key;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+
+      if (domainEl) domainEl.textContent = 'https://' + niche.domain;
+      if (segmentEl) segmentEl.textContent = niche.segment;
+      if (previewImg) {
+        previewImg.src = niche.previewImage;
+        previewImg.alt = niche.previewAlt;
+      }
+      if (brandEl) brandEl.textContent = niche.brandName;
+      if (headlineEl) headlineEl.textContent = niche.headline;
+      if (waBtn) waBtn.href = buildWhatsAppLink(niche.whatsappMessage);
+      if (ctaLabelEl) ctaLabelEl.textContent = niche.ctaText;
+      if (focusLabelEl) focusLabelEl.textContent = niche.focusLabel;
+      if (focusDetailEl) focusDetailEl.textContent = niche.focusDetail;
+      if (hl0El) hl0El.textContent = niche.highlights[0];
+      if (hl1El) hl1El.textContent = niche.highlights[1];
+      if (phoneImg) {
+        phoneImg.src = niche.previewImage;
+        phoneImg.alt = niche.brandName;
+      }
+      if (phoneBrandEl) phoneBrandEl.textContent = niche.brandName;
+
+      phoneActionBtns.forEach(function (btn, idx) {
+        var labelSpan = btn.querySelector('.phone-action-label');
+        if (labelSpan && niche.mobileActions[idx]) {
+          labelSpan.textContent = niche.mobileActions[idx];
+        }
+      });
+
+      selectMobileAction(0);
+    }
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var key = tab.getAttribute('data-niche');
+        if (key) selectNiche(key);
+      });
+    });
+
+    phoneActionBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var idx = Number(btn.getAttribute('data-action-idx'));
+        selectMobileAction(idx);
+      });
+    });
+
+    // 3D Titanium Phone Pointer Tilt
+    var phoneScene = document.getElementById('phone-scene');
+    var phoneTilt = document.getElementById('phone-tilt');
+    var tiltRafId = null;
+
+    if (phoneScene && phoneTilt) {
+      phoneScene.addEventListener('pointermove', function (e) {
+        var clientX = e.clientX;
+        var clientY = e.clientY;
+        if (tiltRafId !== null) return;
+        tiltRafId = window.requestAnimationFrame(function () {
+          tiltRafId = null;
+          phoneScene.classList.add('is-interacting');
+          var rect = phoneScene.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+          var ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+          phoneScene.style.setProperty('--gx', ((nx + 1) * 50).toFixed(1) + '%');
+          phoneScene.style.setProperty('--gy', ((ny + 1) * 50).toFixed(1) + '%');
+          phoneTilt.style.transform =
+            'rotateX(' +
+            (-ny * 12).toFixed(2) +
+            'deg) rotateY(' +
+            (nx * 12).toFixed(2) +
+            'deg) translateZ(10px)';
+        });
+      });
+
+      phoneScene.addEventListener('pointerleave', function () {
+        if (tiltRafId !== null) {
+          window.cancelAnimationFrame(tiltRafId);
+          tiltRafId = null;
+        }
+        phoneScene.classList.remove('is-interacting');
+        phoneTilt.style.transform = '';
+      });
+    }
+  }
+
+  /* ========================================================================
+     6. Leads & Revenue Simulator (#simulador)
+     ======================================================================== */
+  function initSimulator() {
+    var form = document.getElementById('simulator-form');
+    var visitorsInput = document.getElementById('sim-visitors');
+    var ticketInput = document.getElementById('sim-ticket');
+    var currentRateInput = document.getElementById('sim-current-rate');
+    var closeRateInput = document.getElementById('sim-close-rate');
+
+    var visitorsDisplay = document.getElementById('sim-visitors-display');
+    var ticketDisplay = document.getElementById('sim-ticket-display');
+    var submitBtn = document.getElementById('sim-submit-btn');
+
+    var projectedRateEl = document.getElementById('sim-projected-rate');
+    var vertexLeadsEl = document.getElementById('sim-vertex-leads');
+    var extraLeadsEl = document.getElementById('sim-extra-leads');
+    var estimatedClientsEl = document.getElementById('sim-estimated-clients');
+    var closeBaseEl = document.getElementById('sim-close-base');
+    var estimatedRevenueEl = document.getElementById('sim-estimated-revenue');
+    var waCtaEl = document.getElementById('sim-wa-cta');
+
+    if (!form || !visitorsInput || !ticketInput || !currentRateInput || !closeRateInput) {
+      return;
+    }
+
+    var calcTimer = null;
+
+    function syncInputDisplays() {
+      var visitorsVal = Number(visitorsInput.value) || 1200;
+      var ticketVal = Number(ticketInput.value) || 450;
+      if (visitorsDisplay) {
+        visitorsDisplay.textContent = visitorsVal.toLocaleString('pt-BR') + ' visitas';
+      }
+      if (ticketDisplay) {
+        ticketDisplay.textContent = formatBRL(ticketVal);
+      }
+    }
+
+    function clampCurrentRate() {
+      var val = Math.min(5, Math.max(0.3, Number(currentRateInput.value) || 0.3));
+      currentRateInput.value = String(val);
+      return val;
+    }
+
+    function clampCloseRate() {
+      var val = Math.min(80, Math.max(5, Number(closeRateInput.value) || 5));
+      closeRateInput.value = String(val);
+      return val;
+    }
+
+    visitorsInput.addEventListener('input', syncInputDisplays);
+    ticketInput.addEventListener('input', syncInputDisplays);
+    currentRateInput.addEventListener('change', clampCurrentRate);
+    closeRateInput.addEventListener('change', clampCloseRate);
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+
+      var visitors = Number(visitorsInput.value) || 1200;
+      var ticket = Number(ticketInput.value) || 450;
+      var currentRate = clampCurrentRate();
+      var closeRate = clampCloseRate();
+
+      var optimizedRate = Number(Math.max(currentRate * 2.8, 3.8).toFixed(1));
+      var vertexRate = Math.min(9.5, optimizedRate);
+
+      var currentLeads = Math.max(1, Math.round((visitors * currentRate) / 100));
+      var vertexLeads = Math.max(2, Math.round((visitors * vertexRate) / 100));
+      var estimatedClients = Math.max(1, Math.round((vertexLeads * closeRate) / 100));
+      var estimatedRevenue = estimatedClients * ticket;
+      var extraLeads = Math.max(0, vertexLeads - currentLeads);
+
+      if (projectedRateEl) {
+        projectedRateEl.textContent = 'Taxa projetada: ' + vertexRate.toFixed(1) + '%';
+      }
+      if (vertexLeadsEl) vertexLeadsEl.textContent = String(vertexLeads);
+      if (extraLeadsEl) {
+        extraLeadsEl.textContent = '+' + extraLeads + ' vs. atual (' + currentLeads + ')';
+      }
+      if (estimatedClientsEl) estimatedClientsEl.textContent = String(estimatedClients);
+      if (closeBaseEl) closeBaseEl.textContent = 'Base ' + closeRate + '% fechamento';
+      if (estimatedRevenueEl) estimatedRevenueEl.textContent = formatBRL(estimatedRevenue);
+
+      if (waCtaEl) {
+        waCtaEl.href = buildWhatsAppLink(
+          'Olá! Simulei ' + vertexLeads + ' contatos/mês (' + visitors + ' visitas) e quero fazer meu site.'
+        );
+      }
+
+      if (submitBtn) {
+        submitBtn.textContent = 'Atualizado ✓';
+        if (calcTimer !== null) window.clearTimeout(calcTimer);
+        calcTimer = window.setTimeout(function () {
+          submitBtn.textContent = 'Simular agora';
+        }, 1200);
+      }
+    });
+
+    syncInputDisplays();
+  }
+
+  /* ========================================================================
+     7. Process Comparison Switcher (#diferenciais)
+     ======================================================================== */
+  function initProcessComparator() {
+    var COMPARISON_DATA = {
+      geral: {
+        traditionalBadge: 'Mercado Convencional',
+        vertexBadge: 'Programa Vertex × Wix',
+        traditional: [
+          'Cobrança elevada apenas pela criação do layout inicial',
+          'Modelos genéricos que se parecem com qualquer concorrente',
+          'Formulários frios que dificultam a conversa imediata',
+        ],
+        vertex: [
+          'Taxa de criação bonificada na condição vigente da campanha',
+          'Estrutura visual adaptada ao seu nicho, marca e público',
+          'Contato direto para seu WhatsApp com menos etapas',
+        ],
+      },
+      tempo: {
+        traditionalBadge: 'Fluxo Lento',
+        vertexBadge: 'Fluxo Direto',
+        traditional: [
+          'Briefings extensos e várias reuniões antes de ver algo concreto',
+          'Retrabalho lento para adaptar telas ao celular',
+          'Atraso para começar a divulgar seus serviços online',
+        ],
+        vertex: [
+          'Alinhamento rápido pelo WhatsApp respondendo apenas o essencial',
+          'Estrutura construída já pensando na tela do smartphone',
+          'Publicação ágil após sua aprovação visual',
+        ],
+      },
+      risco: {
+        traditionalBadge: 'Maior Incerteza',
+        vertexBadge: 'Menor Atrito',
+        traditional: [
+          'Compromisso financeiro alto antes de validar a proposta visual',
+          'Falta de clareza sobre domínio, hospedagem e manutenção',
+          'Dependência de terceiros para ajustes simples de texto',
+        ],
+        vertex: [
+          'Você conhece o diagnóstico e vê o projeto antes da ativação',
+          'Custos externos (domínio ou plano Wix) informados com clareza antes',
+          'Ambiente Wix Partner estável com autonomia para editar conteúdos',
+        ],
+      },
+    };
+
+    var dimBtns = document.querySelectorAll('[data-comp-dim]');
+    var tradBadgeEl = document.getElementById('comp-trad-badge');
+    var vertexBadgeEl = document.getElementById('comp-vertex-badge');
+    var tradListEl = document.getElementById('comp-trad-list');
+    var vertexListEl = document.getElementById('comp-vertex-list');
+
+    function createIconSvg(isCheck) {
+      var svgNS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('class', 'icon-12');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2.5');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+
+      if (isCheck) {
+        var p = document.createElementNS(svgNS, 'path');
+        p.setAttribute('d', 'M20 6 9 17l-5-5');
+        svg.appendChild(p);
+      } else {
+        var p1 = document.createElementNS(svgNS, 'path');
+        p1.setAttribute('d', 'M18 6 6 18');
+        var p2 = document.createElementNS(svgNS, 'path');
+        p2.setAttribute('d', 'm6 6 12 12');
+        svg.appendChild(p1);
+        svg.appendChild(p2);
+      }
+      return svg;
+    }
+
+    function renderList(listEl, lines, isVertex) {
+      if (!listEl) return;
+      var frag = document.createDocumentFragment();
+      lines.forEach(function (line) {
+        var li = document.createElement('li');
+        li.className = isVertex ? 'comp-item-dark' : 'comp-item-light';
+
+        var iconWrap = document.createElement('span');
+        iconWrap.className = isVertex ? 'comp-icon-check' : 'comp-icon-x';
+        iconWrap.setAttribute('aria-hidden', 'true');
+        iconWrap.appendChild(createIconSvg(isVertex));
+
+        var textSpan = document.createElement('span');
+        textSpan.textContent = line;
+
+        li.appendChild(iconWrap);
+        li.appendChild(textSpan);
+        frag.appendChild(li);
+      });
+      listEl.textContent = '';
+      listEl.appendChild(frag);
+    }
+
+    function selectDimension(dim) {
+      var data = COMPARISON_DATA[dim] || COMPARISON_DATA.geral;
+
+      dimBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-comp-dim') === dim;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      if (tradBadgeEl) tradBadgeEl.textContent = data.traditionalBadge;
+      if (vertexBadgeEl) vertexBadgeEl.textContent = data.vertexBadge;
+      renderList(tradListEl, data.traditional, false);
+      renderList(vertexListEl, data.vertex, true);
+    }
+
+    dimBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var dim = btn.getAttribute('data-comp-dim');
+        if (dim) selectDimension(dim);
+      });
+    });
+  }
+
+  /* ========================================================================
+     8. Qualification Scratch Card & Gift Drawer (#qualificacao)
+     ======================================================================== */
+  function initQualificationScratch() {
+    var canvas = document.getElementById('scratch-canvas');
+    var stage = document.getElementById('scratch-stage');
+    var badge = document.getElementById('scratch-badge');
+    var resetBtn = document.getElementById('scratch-reset-btn');
+    var copyBtn = document.getElementById('copy-coupon-btn');
+    var copyText = document.getElementById('copy-coupon-text');
+    var copyIconCopy = document.getElementById('copy-coupon-icon-copy');
+    var copyIconCheck = document.getElementById('copy-coupon-icon-check');
+
+    var giftToggle = document.getElementById('gift-drawer-toggle');
+    var giftPanel = document.getElementById('gift-drawer-panel');
+    var giftPlus = document.getElementById('gift-drawer-plus');
+    var giftReserveBtn = document.getElementById('gift-reserve-btn');
+
+    var giftOpen = false;
+    function setGiftOpen(open) {
+      giftOpen = open;
+      if (giftToggle) giftToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (giftPanel) giftPanel.hidden = !open;
+      if (giftPlus) giftPlus.textContent = open ? '−' : '+';
+    }
+
+    if (giftToggle) {
+      giftToggle.addEventListener('click', function () {
+        setGiftOpen(!giftOpen);
+      });
+    }
+
+    if (giftReserveBtn) {
+      giftReserveBtn.addEventListener('click', function () {
+        giftReserveBtn.textContent = 'Reservado ✓';
+      });
+    }
+
+    var copyTimer = null;
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText('LINKBIO').catch(function () {});
+        }
+        if (copyText) copyText.textContent = 'Código LINKBIO copiado!';
+        if (copyIconCopy) copyIconCopy.hidden = true;
+        if (copyIconCheck) copyIconCheck.hidden = false;
+
+        if (copyTimer !== null) window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(function () {
+          if (copyText) copyText.textContent = 'Código: LINKBIO';
+          if (copyIconCopy) copyIconCopy.hidden = false;
+          if (copyIconCheck) copyIconCheck.hidden = true;
+        }, 1800);
+      });
+    }
+
+    if (!canvas) return;
+    var ctx = null;
+    try {
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+    } catch (_) {
+      ctx = null;
+    }
+    if (!ctx) return;
+
+    var isDrawing = false;
+    var lastPoint = null;
+    var strokeCount = 0;
+    var isRevealed = false;
+
+    function updateScratchUI(percent, revealed) {
+      if (badge) {
+        badge.textContent = revealed ? '100% · Liberado' : percent + '% raspado';
+        badge.classList.toggle('is-revealed', revealed);
+      }
+      if (stage) stage.classList.toggle('is-revealed', revealed);
+      canvas.classList.toggle('is-revealed', revealed);
+    }
+
+    function initScratchLayer() {
+      isRevealed = false;
+      isDrawing = false;
+      lastPoint = null;
+      strokeCount = 0;
+      updateScratchUI(0, false);
+
+      ctx.globalCompositeOperation = 'source-over';
+      var grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      grad.addColorStop(0, '#1D1D24');
+      grad.addColorStop(0.28, '#2E2E38');
+      grad.addColorStop(0.5, '#3E3E4B');
+      grad.addColorStop(0.72, '#2B2B34');
+      grad.addColorStop(1, '#1A1A20');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.lineWidth = 1;
+      for (var i = -canvas.height; i < canvas.width + canvas.height; i += 9) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i - canvas.height * 0.45, canvas.height);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
+
+      ctx.fillStyle = '#F4F4F5';
+      ctx.font = '600 22px "Montserrat", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Raspe aqui para revelar seu bônus', canvas.width / 2, canvas.height / 2 - 14);
+
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = '500 15px "Montserrat", system-ui, sans-serif';
+      ctx.fillText('Deslize com o dedo ou o mouse', canvas.width / 2, canvas.height / 2 + 18);
+    }
+
+    function evaluateProgress() {
+      if (isRevealed) return;
+      var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      var transparent = 0;
+      var sampled = 0;
+      for (var i = 3; i < pixels.length; i += 32) {
+        sampled++;
+        if (pixels[i] < 128) transparent++;
+      }
+      var percent = Math.min(100, Math.round((transparent / Math.max(1, sampled)) * 100));
+
+      if (percent >= 48) {
+        isRevealed = true;
+        updateScratchUI(100, true);
+        setGiftOpen(true);
+      } else {
+        updateScratchUI(percent, false);
+      }
+    }
+
+    function getCoords(e) {
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { x: 0, y: 0 };
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+      };
+    }
+
+    function scratchTo(point) {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 56;
+      ctx.beginPath();
+      if (lastPoint) {
+        ctx.moveTo(lastPoint.x, lastPoint.y);
+        ctx.lineTo(point.x, point.y);
+        ctx.stroke();
+      } else {
+        ctx.arc(point.x, point.y, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      lastPoint = point;
+      strokeCount += 1;
+      if (strokeCount % 6 === 0) {
+        evaluateProgress();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', function (e) {
+      if (isRevealed) return;
+      isDrawing = true;
+      lastPoint = null;
+      if (canvas.setPointerCapture) {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      scratchTo(getCoords(e));
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (isDrawing && !isRevealed) {
+        scratchTo(getCoords(e));
+      }
+    });
+
+    function finishScratch() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      lastPoint = null;
+      evaluateProgress();
+    }
+
+    canvas.addEventListener('pointerup', finishScratch);
+    canvas.addEventListener('pointercancel', finishScratch);
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', initScratchLayer);
+    }
+
+    initScratchLayer();
+  }
+
+  /* ========================================================================
+     9. FAQ Accordion (#faq)
+     ======================================================================== */
+  function initFaqAccordion() {
+    var faqList = document.getElementById('faq-list');
+    if (!faqList) return;
+
+    var items = faqList.querySelectorAll('.faq-item');
+    items.forEach(function (item) {
+      var trigger = item.querySelector('.faq-trigger');
+      var panel = item.querySelector('.faq-answer-panel');
+      if (!trigger || !panel) return;
+
+      trigger.addEventListener('click', function () {
+        var wasOpen = item.classList.contains('is-open');
+
+        items.forEach(function (other) {
+          var otherTrigger = other.querySelector('.faq-trigger');
+          var otherPanel = other.querySelector('.faq-answer-panel');
+          other.classList.remove('is-open');
+          if (otherTrigger) otherTrigger.setAttribute('aria-expanded', 'false');
+          if (otherPanel) otherPanel.hidden = true;
+        });
+
+        if (!wasOpen) {
+          item.classList.add('is-open');
+          trigger.setAttribute('aria-expanded', 'true');
+          panel.hidden = false;
+        }
+      });
+    });
+  }
+
+  /* ========================================================================
+     10. Bottom Scroll Quick Preselect Bar (#sctaQuickPreselect)
+     ======================================================================== */
+  function initQuickPreselectBar() {
+    var bar = document.getElementById('sctaQuickPreselect');
+    var morphBtn = document.getElementById('scta-morph-btn');
+    var dotEl = document.getElementById('scta-dot');
+    var waIconEl = document.getElementById('scta-wa-icon');
+    var labelEl = document.getElementById('scta-btn-label');
+    var topicBtns = document.querySelectorAll('[data-scta-topic]');
+
+    if (!bar || !morphBtn) return;
+
+    var TOPICS = {
+      orcamento: {
+        url: buildWhatsAppLink('Olá! Quero ver as condições e resgatar meu site gratuito.'),
+        steps: [
+          { cta: false, text: 'Atendimento no WhatsApp' },
+          { cta: true, text: 'Resgatar site →' },
+          { cta: false, text: 'Sem compromisso' },
+          { cta: true, text: 'Ver condição →' },
+        ],
+      },
+      duvidas: {
+        url: buildWhatsAppLink('Olá! Tenho uma dúvida rápida sobre o site gratuito.'),
+        steps: [
+          { cta: false, text: 'Fale com a equipe' },
+          { cta: true, text: 'Tirar dúvidas →' },
+          { cta: false, text: 'Sem formulários' },
+          { cta: true, text: 'Abrir WhatsApp →' },
+        ],
+      },
+    };
+
+    var currentTopicKey = 'orcamento';
+    var stepIdx = 0;
+    var paused = false;
+    var hiddenByScroll = false;
+    var inCtaSection = false;
+
+    function renderBarStep() {
+      var topic = TOPICS[currentTopicKey] || TOPICS.orcamento;
+      var step = topic.steps[stepIdx % topic.steps.length];
+
+      morphBtn.href = topic.url;
+      morphBtn.classList.toggle('is-cta', step.cta);
+      if (dotEl) dotEl.hidden = step.cta;
+      if (waIconEl) waIconEl.hidden = !step.cta;
+      if (labelEl) labelEl.textContent = step.text;
+    }
+
+    function syncBarVisibility() {
+      bar.classList.toggle('is-hidden', hiddenByScroll || inCtaSection);
+    }
+
+    topicBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextKey = btn.getAttribute('data-scta-topic');
+        if (!nextKey || !TOPICS[nextKey]) return;
+        currentTopicKey = nextKey;
+        stepIdx = 0;
+
+        topicBtns.forEach(function (pill) {
+          pill.classList.toggle('is-active', pill.getAttribute('data-scta-topic') === nextKey);
+        });
+
+        renderBarStep();
+      });
+    });
+
+    morphBtn.addEventListener('mouseenter', function () {
+      paused = true;
+    });
+    morphBtn.addEventListener('mouseleave', function () {
+      paused = false;
+    });
+    morphBtn.addEventListener('focus', function () {
+      paused = true;
+    });
+    morphBtn.addEventListener('blur', function () {
+      paused = false;
+    });
+    morphBtn.addEventListener(
+      'touchstart',
+      function () {
+        paused = true;
+      },
+      { passive: true }
+    );
+
+    window.setInterval(function () {
+      if (!paused) {
+        var len = TOPICS[currentTopicKey].steps.length;
+        stepIdx = (stepIdx + 1) % len;
+        renderBarStep();
+      }
+    }, 2800);
+
+    var lastY = window.scrollY;
+    var rafId = null;
+
+    function syncScroll() {
+      rafId = null;
+      var y = window.scrollY;
+      if (y > lastY + 4 && y > 80) {
+        if (!hiddenByScroll) {
+          hiddenByScroll = true;
+          syncBarVisibility();
+        }
+      } else if (y < lastY - 4) {
+        if (hiddenByScroll) {
+          hiddenByScroll = false;
+          syncBarVisibility();
+        }
+      }
+      lastY = y;
+    }
+
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(syncScroll);
+        }
+      },
+      { passive: true }
+    );
+
+    var ctaSection = document.getElementById('oferta-final');
+    if (ctaSection && typeof IntersectionObserver !== 'undefined') {
+      var observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            inCtaSection = entry.isIntersecting;
+            syncBarVisibility();
+          });
+        },
+        { threshold: 0.15 }
+      );
+      observer.observe(ctaSection);
+    }
+
+    renderBarStep();
+  }
+
+  /* ========================================================================
+     11. Dynamic Footer Year
+     ======================================================================== */
+  function initFooterYear() {
+    var yearEl = document.getElementById('footer-year');
+    if (yearEl) {
+      yearEl.textContent = String(new Date().getFullYear());
+    }
+  }
+
+  /* ========================================================================
+     Bootstrap
+     ======================================================================== */
+  function boot() {
+    initSmoothScroll();
+    initScrollReveal();
+    initNavbar();
+    initManifestoWords();
+    initPortfolioShowcase();
+    initSimulator();
+    initProcessComparator();
+    initQualificationScratch();
+    initFaqAccordion();
+    initQuickPreselectBar();
+    initFooterYear();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
