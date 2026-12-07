@@ -323,65 +323,67 @@
   }
 
   /* ========================================================================
-     5. Portfolio Niche Switcher & Interactive 3D Titanium Phone
+     5. Portfolio Showcase, 3D Phone & Lightbox Modal (#portfolio)
      ======================================================================== */
   function initPortfolioShowcase() {
     var NICHE_SHOWCASES = {
       estetica: {
         segment: 'Saúde & Estética Avançada',
         brandName: 'Bella Estética · Saúde & Beleza',
-        domain: 'bellaestetica.com.br',
         previewImage: './assets/images/portfolio/estetica.webp',
         previewAlt: 'Preview do site Bella Estética desenvolvido para clínica de estética',
-        headline: 'Cuidado que transforma. Confiança que inspira.',
-        ctaText: 'Quero um assim',
-        focusLabel: 'Foco do projeto',
+        headline: 'Cuidado que gera desejo e agenda no primeiro clique.',
+        ctaText: 'Solicitar no WhatsApp',
+        focusLabel: 'Foco estratégico',
         focusDetail: 'Acolhimento visual e agendamento direto de avaliação no WhatsApp.',
         highlights: [
-          'Apresentação clara dos procedimentos com foco em segurança e credibilidade',
-          'Seleção guiada do tratamento antes de iniciar a conversa no WhatsApp',
+          'Procedimentos claros que quebram dúvidas e aumentam o desejo',
+          'Botão direto por tratamento para facilitar o contato imediato',
         ],
         mobileActions: ['Harmonização Facial', 'Tratamentos', 'Agendar Avaliação'],
-        whatsappMessage: 'Olá! Vi o modelo de Clínica de Estética e quero um site assim.',
+        whatsappMessage:
+          'Olá! Vi o projeto Bella Estética no portfólio e quero solicitar uma proposta assim.',
       },
       barbearia: {
-        segment: 'Cuidados Masculinos & Assinatura',
+        segment: 'Cuidados & Assinatura',
         brandName: 'Projeto Barbearia',
-        domain: 'projetobarbearia.com.br',
         previewImage: './assets/images/portfolio/barbearia.webp',
         previewAlt: 'Preview do site Projeto Barbearia desenvolvido pela Vertex Web',
-        headline: 'Mais que um corte, uma experiência feita para você.',
-        ctaText: 'Quero um assim',
-        focusLabel: 'Foco do projeto',
-        focusDetail: 'Autoridade do ambiente e reserva de horário sem atrito pelo celular.',
+        headline: 'Presença forte que lota a agenda e valoriza seu espaço.',
+        ctaText: 'Solicitar no WhatsApp',
+        focusLabel: 'Foco estratégico',
+        focusDetail: 'Autoridade da marca e reserva de horário sem atrito no celular.',
         highlights: [
-          'Identidade marcante que valoriza o espaço, equipe e experiência presencial',
-          'Apresentação objetiva de serviços avulsos, produtos e planos recorrentes',
+          'Visual marcante que diferencia seu espaço da barbearia comum',
+          'Serviços, produtos e planos apresentados com clique direto',
         ],
         mobileActions: ['Agendar Horário', 'Ver Serviços', 'Planos VIP'],
-        whatsappMessage: 'Olá! Vi o modelo de Barbearia e quero um site assim.',
+        whatsappMessage:
+          'Olá! Vi o Projeto Barbearia no portfólio e quero solicitar uma proposta assim.',
       },
       consultoria: {
-        segment: 'Serviços Corporativos & B2B',
+        segment: 'Corporativo & B2B',
         brandName: 'Consultoria B2B · Estratégia & Processos',
-        domain: 'consultoriab2b.com.br',
         previewImage: './assets/images/portfolio/consultoria-b2b.webp',
         previewAlt: 'Preview do site de Consultoria B2B desenvolvido pela Vertex Web',
-        headline: 'Consultoria estratégica para empresas que buscam crescimento sustentável.',
-        ctaText: 'Quero um assim',
-        focusLabel: 'Foco do projeto',
-        focusDetail: 'Posicionamento executivo para agendamento de reuniões qualificadas.',
+        headline: 'Posicionamento executivo que fecha reuniões maiores.',
+        ctaText: 'Solicitar no WhatsApp',
+        focusLabel: 'Foco estratégico',
+        focusDetail: 'Credibilidade imediata para agendar reuniões qualificadas B2B.',
         highlights: [
-          'Narrativa sóbria orientada a processos, clareza de entrega e confiança B2B',
-          'Bloco de empresas atendidas e diferenciais logo na primeira dobra',
+          'Estrutura direta orientada a clareza de entrega e confiança',
+          'Diferenciais e provas já visíveis logo na primeira tela',
         ],
         mobileActions: ['Agendar Reunião', 'Cases B2B', 'Nossa Abordagem'],
-        whatsappMessage: 'Olá! Vi o modelo de Consultoria B2B e quero um site assim.',
+        whatsappMessage:
+          'Olá! Vi o projeto Consultoria B2B no portfólio e quero solicitar uma proposta assim.',
       },
     };
 
+    var currentNicheKey = 'estetica';
+    var lastFocusedBeforeModal = null;
+
     var tabs = document.querySelectorAll('[data-niche]');
-    var domainEl = document.getElementById('portfolio-domain');
     var segmentEl = document.getElementById('portfolio-segment');
     var previewImg = document.getElementById('portfolio-preview-img');
     var brandEl = document.getElementById('portfolio-brand');
@@ -396,6 +398,17 @@
     var phoneBrandEl = document.getElementById('phone-brand');
     var phoneActionBtns = document.querySelectorAll('#phone-actions-list [data-action-idx]');
 
+    var zoomBtn = document.getElementById('portfolio-zoom-btn');
+    var openProjectBtns = document.querySelectorAll('[data-open-project]');
+    var modal = document.getElementById('project-modal');
+    var modalCloseBtn = document.getElementById('project-modal-close');
+    var modalBackdrop = modal ? modal.querySelector('[data-modal-close]') : null;
+    var modalSegmentEl = document.getElementById('project-modal-segment');
+    var modalTitleEl = document.getElementById('project-modal-title');
+    var modalImgEl = document.getElementById('project-modal-img');
+    var modalDescEl = document.getElementById('project-modal-desc');
+    var modalWaEl = document.getElementById('project-modal-wa');
+
     function selectMobileAction(index) {
       phoneActionBtns.forEach(function (btn) {
         var btnIdx = Number(btn.getAttribute('data-action-idx'));
@@ -404,15 +417,16 @@
     }
 
     function selectNiche(key) {
-      var niche = NICHE_SHOWCASES[key] || NICHE_SHOWCASES.estetica;
+      var resolvedKey = NICHE_SHOWCASES[key] ? key : 'estetica';
+      var niche = NICHE_SHOWCASES[resolvedKey];
+      currentNicheKey = resolvedKey;
 
       tabs.forEach(function (tab) {
-        var active = tab.getAttribute('data-niche') === key;
+        var active = tab.getAttribute('data-niche') === resolvedKey;
         tab.classList.toggle('is-active', active);
         tab.setAttribute('aria-selected', active ? 'true' : 'false');
       });
 
-      if (domainEl) domainEl.textContent = 'https://' + niche.domain;
       if (segmentEl) segmentEl.textContent = niche.segment;
       if (previewImg) {
         previewImg.src = niche.previewImage;
@@ -442,6 +456,41 @@
       selectMobileAction(0);
     }
 
+    function openProjectModal(key, triggerEl) {
+      if (!modal) return;
+      var resolvedKey = NICHE_SHOWCASES[key] ? key : currentNicheKey;
+      selectNiche(resolvedKey);
+
+      var niche = NICHE_SHOWCASES[resolvedKey];
+      if (modalSegmentEl) modalSegmentEl.textContent = niche.segment;
+      if (modalTitleEl) modalTitleEl.textContent = niche.brandName;
+      if (modalImgEl) {
+        modalImgEl.src = niche.previewImage;
+        modalImgEl.alt = niche.previewAlt;
+      }
+      if (modalDescEl) {
+        modalDescEl.textContent = niche.headline + ' ' + niche.focusDetail;
+      }
+      if (modalWaEl) {
+        modalWaEl.href = buildWhatsAppLink(niche.whatsappMessage);
+      }
+
+      lastFocusedBeforeModal = triggerEl || document.activeElement;
+      modal.hidden = false;
+      if (modalCloseBtn && typeof modalCloseBtn.focus === 'function') {
+        modalCloseBtn.focus();
+      }
+    }
+
+    function closeProjectModal() {
+      if (!modal || modal.hidden) return;
+      modal.hidden = true;
+      if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
+        lastFocusedBeforeModal.focus();
+      }
+      lastFocusedBeforeModal = null;
+    }
+
     tabs.forEach(function (tab) {
       tab.addEventListener('click', function () {
         var key = tab.getAttribute('data-niche');
@@ -454,6 +503,33 @@
         var idx = Number(btn.getAttribute('data-action-idx'));
         selectMobileAction(idx);
       });
+    });
+
+    if (zoomBtn) {
+      zoomBtn.addEventListener('click', function () {
+        openProjectModal(currentNicheKey, zoomBtn);
+      });
+    }
+
+    openProjectBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.getAttribute('data-open-project');
+        if (key) openProjectModal(key, btn);
+      });
+    });
+
+    if (modalCloseBtn) {
+      modalCloseBtn.addEventListener('click', closeProjectModal);
+    }
+
+    if (modalBackdrop) {
+      modalBackdrop.addEventListener('click', closeProjectModal);
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal && !modal.hidden) {
+        closeProjectModal();
+      }
     });
 
     // 3D Titanium Phone Pointer Tilt
@@ -581,7 +657,7 @@
 
       if (waCtaEl) {
         waCtaEl.href = buildWhatsAppLink(
-          'Olá! Simulei ' + vertexLeads + ' contatos/mês (' + visitors + ' visitas) e quero fazer meu site.'
+          'Olá! Simulei ' + vertexLeads + ' contatos/mês (' + visitors + ' visitas) e quero solicitar uma proposta.'
         );
       }
 
@@ -603,45 +679,45 @@
   function initProcessComparator() {
     var COMPARISON_DATA = {
       geral: {
-        traditionalBadge: 'Mercado Convencional',
-        vertexBadge: 'Programa Vertex × Wix',
+        traditionalBadge: 'Modelo Lento',
+        vertexBadge: 'Proposta Sob Medida',
         traditional: [
-          'Cobrança elevada apenas pela criação do layout inicial',
-          'Modelos genéricos que se parecem com qualquer concorrente',
-          'Formulários frios que dificultam a conversa imediata',
+          'Valores altos e pacotes engessados que pesam no caixa',
+          'Templates genéricos que deixam você igual à concorrência',
+          'Formulários frios que esfriam o pedido na hora',
         ],
         vertex: [
-          'Taxa de criação bonificada na condição vigente da campanha',
-          'Estrutura visual adaptada ao seu nicho, marca e público',
-          'Contato direto para seu WhatsApp com menos etapas',
+          'Proposta personalizada e acessível para o seu porte',
+          'Visual exclusivo adaptado à identidade do seu negócio',
+          'Botão direto para o WhatsApp e bônus Link na Bio grátis',
         ],
       },
       tempo: {
-        traditionalBadge: 'Fluxo Lento',
+        traditionalBadge: 'Demora Semanas',
         vertexBadge: 'Fluxo Direto',
         traditional: [
-          'Briefings extensos e várias reuniões antes de ver algo concreto',
-          'Retrabalho lento para adaptar telas ao celular',
-          'Atraso para começar a divulgar seus serviços online',
+          'Reuniões longas antes de ver qualquer prévia visual',
+          'Retrabalho lento para o site abrir bem no celular',
+          'Semanas perdendo contatos por falta de presença profissional',
         ],
         vertex: [
-          'Alinhamento rápido pelo WhatsApp respondendo apenas o essencial',
-          'Estrutura construída já pensando na tela do smartphone',
-          'Publicação ágil após sua aprovação visual',
+          'Alinhamento objetivo no WhatsApp sem reuniões cansativas',
+          'Layout pensado primeiro para quem navega no smartphone',
+          'Publicação rápida assim que você aprovar o resultado',
         ],
       },
       risco: {
-        traditionalBadge: 'Maior Incerteza',
-        vertexBadge: 'Menor Atrito',
+        traditionalBadge: 'Custos Ocultos',
+        vertexBadge: 'Decisão Segura',
         traditional: [
-          'Compromisso financeiro alto antes de validar a proposta visual',
-          'Falta de clareza sobre domínio, hospedagem e manutenção',
-          'Dependência de terceiros para ajustes simples de texto',
+          'Orçamento fechado sem entender sua real necessidade',
+          'Dúvidas sobre domínio, bônus e custos extras depois',
+          'Sites montados em pacotes genéricos de plataforma pronta',
         ],
         vertex: [
-          'Você conhece o diagnóstico e vê o projeto antes da ativação',
-          'Custos externos (domínio ou plano Wix) informados com clareza antes',
-          'Ambiente Wix Partner estável com autonomia para editar conteúdos',
+          'Construção do site 100% feita pelo nosso time, com valor personalizado',
+          'Bônus Link na Bio grátis via Wix (pequena mensalidade p/ domínio por 1 ano ou 3)',
+          'Tudo explicado com clareza antes de qualquer aceite',
         ],
       },
     };
@@ -804,6 +880,9 @@
       canvas.classList.toggle('is-revealed', revealed);
     }
 
+    var logicalWidth = 720;
+    var logicalHeight = 304;
+
     function initScratchLayer() {
       isRevealed = false;
       isDrawing = false;
@@ -811,38 +890,60 @@
       strokeCount = 0;
       updateScratchUI(0, false);
 
+      var rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (rect && rect.width > 40 && rect.height > 40) {
+        logicalWidth = Math.round(rect.width);
+        logicalHeight = Math.round(rect.height);
+      } else {
+        logicalWidth = 720;
+        logicalHeight = 304;
+        dpr = 1;
+      }
+
+      canvas.width = Math.round(logicalWidth * dpr);
+      canvas.height = Math.round(logicalHeight * dpr);
+
+      if (ctx.setTransform) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
       ctx.globalCompositeOperation = 'source-over';
-      var grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      var grad = ctx.createLinearGradient(0, 0, logicalWidth, logicalHeight);
       grad.addColorStop(0, '#1D1D24');
       grad.addColorStop(0.28, '#2E2E38');
       grad.addColorStop(0.5, '#3E3E4B');
       grad.addColorStop(0.72, '#2B2B34');
       grad.addColorStop(1, '#1A1A20');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, logicalWidth, logicalHeight);
 
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
       ctx.lineWidth = 1;
-      for (var i = -canvas.height; i < canvas.width + canvas.height; i += 9) {
+      for (var i = -logicalHeight; i < logicalWidth + logicalHeight; i += 9) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
-        ctx.lineTo(i - canvas.height * 0.45, canvas.height);
+        ctx.lineTo(i - logicalHeight * 0.45, logicalHeight);
         ctx.stroke();
       }
 
+      var inset = logicalWidth < 400 ? 10 : 14;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(inset, inset, logicalWidth - inset * 2, logicalHeight - inset * 2);
+
+      var titleSize = logicalWidth < 380 ? 14.5 : logicalWidth < 520 ? 17 : 20;
+      var subSize = logicalWidth < 380 ? 12 : 13.5;
 
       ctx.fillStyle = '#F4F4F5';
-      ctx.font = '600 22px "Montserrat", system-ui, sans-serif';
+      ctx.font = '600 ' + titleSize + 'px "Montserrat", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Raspe aqui para revelar seu bônus', canvas.width / 2, canvas.height / 2 - 14);
+      ctx.fillText('Raspe aqui para liberar seu bônus', logicalWidth / 2, logicalHeight / 2 - 12);
 
       ctx.fillStyle = '#A1A1AA';
-      ctx.font = '500 15px "Montserrat", system-ui, sans-serif';
-      ctx.fillText('Deslize com o dedo ou o mouse', canvas.width / 2, canvas.height / 2 + 18);
+      ctx.font = '500 ' + subSize + 'px "Montserrat", system-ui, sans-serif';
+      ctx.fillText('Deslize com o dedo ou o mouse', logicalWidth / 2, logicalHeight / 2 + 14);
     }
 
     function evaluateProgress() {
@@ -869,23 +970,24 @@
       var rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return { x: 0, y: 0 };
       return {
-        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
-        y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+        x: ((e.clientX - rect.left) / rect.width) * logicalWidth,
+        y: ((e.clientY - rect.top) / rect.height) * logicalHeight,
       };
     }
 
     function scratchTo(point) {
+      var brushSize = logicalWidth < 400 ? 38 : 48;
       ctx.globalCompositeOperation = 'destination-out';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 56;
+      ctx.lineWidth = brushSize;
       ctx.beginPath();
       if (lastPoint) {
         ctx.moveTo(lastPoint.x, lastPoint.y);
         ctx.lineTo(point.x, point.y);
         ctx.stroke();
       } else {
-        ctx.arc(point.x, point.y, 28, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
         ctx.fill();
       }
       lastPoint = point;
@@ -928,6 +1030,17 @@
     }
 
     initScratchLayer();
+    var lastCanvasWidth = logicalWidth;
+    if (window.addEventListener) {
+      window.addEventListener('resize', function () {
+        if (isRevealed || strokeCount > 0) return;
+        var nextRect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+        if (nextRect && nextRect.width > 40 && Math.abs(Math.round(nextRect.width) - lastCanvasWidth) > 8) {
+          initScratchLayer();
+          lastCanvasWidth = logicalWidth;
+        }
+      });
+    }
   }
 
   /* ========================================================================
@@ -969,8 +1082,6 @@
   function initQuickPreselectBar() {
     var bar = document.getElementById('sctaQuickPreselect');
     var morphBtn = document.getElementById('scta-morph-btn');
-    var dotEl = document.getElementById('scta-dot');
-    var waIconEl = document.getElementById('scta-wa-icon');
     var labelEl = document.getElementById('scta-btn-label');
     var topicBtns = document.querySelectorAll('[data-scta-topic]');
 
@@ -978,21 +1089,25 @@
 
     var TOPICS = {
       orcamento: {
-        url: buildWhatsAppLink('Olá! Quero ver as condições e resgatar meu site gratuito.'),
+        url: buildWhatsAppLink(
+          'Olá! Quero solicitar uma proposta acessível para o site da minha empresa.'
+        ),
         steps: [
-          { cta: false, text: 'Atendimento no WhatsApp' },
-          { cta: true, text: 'Resgatar site →' },
-          { cta: false, text: 'Sem compromisso' },
-          { cta: true, text: 'Ver condição →' },
+          { cta: false, text: 'Solicitar no WhatsApp' },
+          { cta: true, text: 'Pedir proposta →' },
+          { cta: false, text: 'Bônus Link na Bio grátis' },
+          { cta: true, text: 'Chamar agora →' },
         ],
       },
       duvidas: {
-        url: buildWhatsAppLink('Olá! Tenho uma dúvida rápida sobre o site gratuito.'),
+        url: buildWhatsAppLink(
+          'Olá! Tenho uma dúvida rápida antes de solicitar minha proposta.'
+        ),
         steps: [
-          { cta: false, text: 'Fale com a equipe' },
-          { cta: true, text: 'Tirar dúvidas →' },
-          { cta: false, text: 'Sem formulários' },
-          { cta: true, text: 'Abrir WhatsApp →' },
+          { cta: false, text: 'Tirar dúvidas' },
+          { cta: true, text: 'Chamar no WhatsApp →' },
+          { cta: false, text: 'Sem compromisso' },
+          { cta: true, text: 'Conversar agora →' },
         ],
       },
     };
@@ -1009,8 +1124,6 @@
 
       morphBtn.href = topic.url;
       morphBtn.classList.toggle('is-cta', step.cta);
-      if (dotEl) dotEl.hidden = step.cta;
-      if (waIconEl) waIconEl.hidden = !step.cta;
       if (labelEl) labelEl.textContent = step.text;
     }
 
