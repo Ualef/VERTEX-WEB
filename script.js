@@ -53,11 +53,11 @@
 
     function getHeaderOffset(extraOffset) {
       if (window.innerWidth < 768) {
-        return Math.min(extraOffset, 16);
+        return Math.min(extraOffset, 20);
       }
       var header = document.getElementById('site-header') || document.querySelector('header');
       if (!header) return 96;
-      return Math.round(header.getBoundingClientRect().bottom + extraOffset);
+      return Math.round(Math.max(96, header.getBoundingClientRect().bottom + extraOffset));
     }
 
     function focusTargetElement(target) {
@@ -290,11 +290,12 @@
 
     var rafId = null;
     var lastProgress = -1;
+    var viewportH = window.innerHeight || 800;
+    var isObservingScroll = false;
 
     function updateProgress() {
       rafId = null;
       var rect = triggerEl.getBoundingClientRect();
-      var viewportH = window.innerHeight || 800;
       var start = viewportH * 0.82;
       var end = viewportH * 0.22;
       var progress = Math.min(1, Math.max(0, (start - rect.top) / Math.max(1, start - end)));
@@ -318,8 +319,47 @@
       }
     }
 
+    function setScrollListening(active) {
+      if (active === isObservingScroll) return;
+      isObservingScroll = active;
+      if (active) {
+        window.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+      } else {
+        window.removeEventListener('scroll', onScroll);
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+    }
+
+    if (window.addEventListener) {
+      window.addEventListener(
+        'resize',
+        function () {
+          viewportH = window.innerHeight || 800;
+          if (isObservingScroll) onScroll();
+        },
+        { passive: true }
+      );
+    }
+
     updateProgress();
-    window.addEventListener('scroll', onScroll, { passive: true });
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      var manifestoObserver = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            setScrollListening(entry.isIntersecting);
+          });
+        },
+        { rootMargin: '120px 0px 120px 0px' }
+      );
+      manifestoObserver.observe(triggerEl);
+    } else {
+      setScrollListening(true);
+    }
   }
 
   /* ========================================================================
@@ -333,7 +373,8 @@
         previewImage: './assets/images/portfolio/estetica.webp',
         previewAlt: 'Preview do site Bella Estética desenvolvido para clínica de estética',
         headline: 'Cuidado que gera desejo e agenda no primeiro clique.',
-        ctaText: 'Solicitar no WhatsApp',
+        ctaText: 'Chamar no WhatsApp',
+        liveUrl: null,
         focusLabel: 'Foco estratégico',
         focusDetail: 'Acolhimento visual e agendamento direto de avaliação no WhatsApp.',
         highlights: [
@@ -342,7 +383,7 @@
         ],
         mobileActions: ['Harmonização Facial', 'Tratamentos', 'Agendar Avaliação'],
         whatsappMessage:
-          'Olá! Vi o projeto Bella Estética no portfólio e quero solicitar uma proposta assim.',
+          'Olá! Vi o projeto Bella Estética no portfólio e quero solicitar um orçamento assim.',
       },
       barbearia: {
         segment: 'Cuidados & Assinatura',
@@ -350,7 +391,8 @@
         previewImage: './assets/images/portfolio/barbearia.webp',
         previewAlt: 'Preview do site Projeto Barbearia desenvolvido pela Vertex Web',
         headline: 'Presença forte que lota a agenda e valoriza seu espaço.',
-        ctaText: 'Solicitar no WhatsApp',
+        ctaText: 'Chamar no WhatsApp',
+        liveUrl: null,
         focusLabel: 'Foco estratégico',
         focusDetail: 'Autoridade da marca e reserva de horário sem atrito no celular.',
         highlights: [
@@ -359,7 +401,7 @@
         ],
         mobileActions: ['Agendar Horário', 'Ver Serviços', 'Planos VIP'],
         whatsappMessage:
-          'Olá! Vi o Projeto Barbearia no portfólio e quero solicitar uma proposta assim.',
+          'Olá! Vi o Projeto Barbearia no portfólio e quero solicitar um orçamento assim.',
       },
       consultoria: {
         segment: 'Corporativo & B2B',
@@ -367,7 +409,8 @@
         previewImage: './assets/images/portfolio/consultoria-b2b.webp',
         previewAlt: 'Preview do site de Consultoria B2B desenvolvido pela Vertex Web',
         headline: 'Posicionamento executivo que fecha reuniões maiores.',
-        ctaText: 'Solicitar no WhatsApp',
+        ctaText: 'Chamar no WhatsApp',
+        liveUrl: null,
         focusLabel: 'Foco estratégico',
         focusDetail: 'Credibilidade imediata para agendar reuniões qualificadas B2B.',
         highlights: [
@@ -376,7 +419,7 @@
         ],
         mobileActions: ['Agendar Reunião', 'Cases B2B', 'Nossa Abordagem'],
         whatsappMessage:
-          'Olá! Vi o projeto Consultoria B2B no portfólio e quero solicitar uma proposta assim.',
+          'Olá! Vi o projeto Consultoria B2B no portfólio e quero solicitar um orçamento assim.',
       },
     };
 
@@ -388,6 +431,7 @@
     var previewImg = document.getElementById('portfolio-preview-img');
     var brandEl = document.getElementById('portfolio-brand');
     var headlineEl = document.getElementById('portfolio-headline');
+    var liveBtn = document.getElementById('portfolio-live-btn');
     var waBtn = document.getElementById('portfolio-wa-btn');
     var ctaLabelEl = document.getElementById('portfolio-cta-label');
     var focusLabelEl = document.getElementById('portfolio-focus-label');
@@ -396,7 +440,7 @@
     var hl1El = document.getElementById('portfolio-hl-1');
     var phoneImg = document.getElementById('phone-preview-img');
     var phoneBrandEl = document.getElementById('phone-brand');
-    var phoneActionBtns = document.querySelectorAll('#phone-actions-list [data-action-idx]');
+    var phoneActionItems = document.querySelectorAll('#phone-actions-list [data-action-idx]');
 
     var zoomBtn = document.getElementById('portfolio-zoom-btn');
     var openProjectBtns = document.querySelectorAll('[data-open-project]');
@@ -407,13 +451,18 @@
     var modalTitleEl = document.getElementById('project-modal-title');
     var modalImgEl = document.getElementById('project-modal-img');
     var modalDescEl = document.getElementById('project-modal-desc');
+    var modalLiveEl = document.getElementById('project-modal-live');
     var modalWaEl = document.getElementById('project-modal-wa');
 
-    function selectMobileAction(index) {
-      phoneActionBtns.forEach(function (btn) {
-        var btnIdx = Number(btn.getAttribute('data-action-idx'));
-        btn.classList.toggle('is-selected', btnIdx === index);
-      });
+    function syncLiveButton(anchorEl, url) {
+      if (!anchorEl) return;
+      if (typeof url === 'string' && /^https?:\/\//i.test(url.trim())) {
+        anchorEl.href = url.trim();
+        anchorEl.hidden = false;
+      } else {
+        anchorEl.href = '#';
+        anchorEl.hidden = true;
+      }
     }
 
     function selectNiche(key) {
@@ -434,6 +483,7 @@
       }
       if (brandEl) brandEl.textContent = niche.brandName;
       if (headlineEl) headlineEl.textContent = niche.headline;
+      syncLiveButton(liveBtn, niche.liveUrl);
       if (waBtn) waBtn.href = buildWhatsAppLink(niche.whatsappMessage);
       if (ctaLabelEl) ctaLabelEl.textContent = niche.ctaText;
       if (focusLabelEl) focusLabelEl.textContent = niche.focusLabel;
@@ -446,14 +496,13 @@
       }
       if (phoneBrandEl) phoneBrandEl.textContent = niche.brandName;
 
-      phoneActionBtns.forEach(function (btn, idx) {
-        var labelSpan = btn.querySelector('.phone-action-label');
+      phoneActionItems.forEach(function (item, idx) {
+        var labelSpan = item.querySelector('.phone-action-label');
         if (labelSpan && niche.mobileActions[idx]) {
           labelSpan.textContent = niche.mobileActions[idx];
         }
+        item.classList.toggle('is-selected', idx === 0);
       });
-
-      selectMobileAction(0);
     }
 
     function openProjectModal(key, triggerEl) {
@@ -471,6 +520,7 @@
       if (modalDescEl) {
         modalDescEl.textContent = niche.headline + ' ' + niche.focusDetail;
       }
+      syncLiveButton(modalLiveEl, niche.liveUrl);
       if (modalWaEl) {
         modalWaEl.href = buildWhatsAppLink(niche.whatsappMessage);
       }
@@ -495,13 +545,6 @@
       tab.addEventListener('click', function () {
         var key = tab.getAttribute('data-niche');
         if (key) selectNiche(key);
-      });
-    });
-
-    phoneActionBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var idx = Number(btn.getAttribute('data-action-idx'));
-        selectMobileAction(idx);
       });
     });
 
@@ -531,6 +574,8 @@
         closeProjectModal();
       }
     });
+
+    selectNiche('estetica');
 
     // 3D Titanium Phone Pointer Tilt
     var phoneScene = document.getElementById('phone-scene');
@@ -585,6 +630,11 @@
     var ticketDisplay = document.getElementById('sim-ticket-display');
     var submitBtn = document.getElementById('sim-submit-btn');
 
+    var outputCard = form.parentElement
+      ? form.parentElement.querySelector('.sim-output-card')
+      : null;
+    var simBars = outputCard ? outputCard.querySelectorAll('.sim-bar') : [];
+
     var projectedRateEl = document.getElementById('sim-projected-rate');
     var vertexLeadsEl = document.getElementById('sim-vertex-leads');
     var extraLeadsEl = document.getElementById('sim-extra-leads');
@@ -597,7 +647,32 @@
       return;
     }
 
-    var calcTimer = null;
+    var prefersReducedMotion =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var countRafId = null;
+    var feedbackTimer = null;
+    var refreshTimer = null;
+
+    function getCurrentRateValue(commitClamp) {
+      var parsed = parseFloat(String(currentRateInput.value).replace(',', '.'));
+      if (!isFinite(parsed)) parsed = 1.2;
+      var clamped = Math.min(5, Math.max(0.3, parsed));
+      if (commitClamp) {
+        currentRateInput.value = String(clamped);
+      }
+      return clamped;
+    }
+
+    function getCloseRateValue(commitClamp) {
+      var parsed = parseFloat(String(closeRateInput.value).replace(',', '.'));
+      if (!isFinite(parsed)) parsed = 25;
+      var clamped = Math.min(80, Math.max(5, parsed));
+      if (commitClamp) {
+        closeRateInput.value = String(clamped);
+      }
+      return clamped;
+    }
 
     function syncInputDisplays() {
       var visitorsVal = Number(visitorsInput.value) || 1200;
@@ -610,30 +685,85 @@
       }
     }
 
-    function clampCurrentRate() {
-      var val = Math.min(5, Math.max(0.3, Number(currentRateInput.value) || 0.3));
-      currentRateInput.value = String(val);
-      return val;
+    function updateComparativeBars(currentLeads, vertexLeads) {
+      if (!simBars || simBars.length < 6) return;
+      var basePct = Math.min(58, Math.max(22, Math.round((currentLeads / Math.max(1, vertexLeads)) * 96)));
+      var heights = [
+        basePct,
+        Math.min(72, Math.round(basePct + (96 - basePct) * 0.22)),
+        Math.min(68, Math.round(basePct + (96 - basePct) * 0.14)),
+        Math.min(84, Math.round(basePct + (96 - basePct) * 0.56)),
+        Math.min(90, Math.round(basePct + (96 - basePct) * 0.74)),
+        96,
+      ];
+      for (var i = 0; i < 6; i++) {
+        simBars[i].style.height = heights[i] + '%';
+      }
     }
 
-    function clampCloseRate() {
-      var val = Math.min(80, Math.max(5, Number(closeRateInput.value) || 5));
-      closeRateInput.value = String(val);
-      return val;
+    function renderNumbers(vertexLeads, estimatedClients, estimatedRevenue) {
+      if (vertexLeadsEl) vertexLeadsEl.textContent = String(vertexLeads);
+      if (estimatedClientsEl) estimatedClientsEl.textContent = String(estimatedClients);
+      if (estimatedRevenueEl) estimatedRevenueEl.textContent = formatBRL(estimatedRevenue);
     }
 
-    visitorsInput.addEventListener('input', syncInputDisplays);
-    ticketInput.addEventListener('input', syncInputDisplays);
-    currentRateInput.addEventListener('change', clampCurrentRate);
-    closeRateInput.addEventListener('change', clampCloseRate);
+    function animateNumbers(currentLeads, vertexLeads, estimatedClients, estimatedRevenue, ticket) {
+      if (countRafId !== null) {
+        window.cancelAnimationFrame(countRafId);
+        countRafId = null;
+      }
 
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
+      if (prefersReducedMotion || typeof window.requestAnimationFrame !== 'function') {
+        renderNumbers(vertexLeads, estimatedClients, estimatedRevenue);
+        return;
+      }
+
+      var startLeads = Math.min(vertexLeads, Math.max(1, currentLeads));
+      var startClients = Math.max(1, Math.round((startLeads / Math.max(1, vertexLeads)) * estimatedClients));
+      var startRevenue = startClients * ticket;
+      var duration = 320;
+      var startTime = null;
+
+      function step(ts) {
+        if (startTime === null) startTime = ts;
+        var p = Math.min(1, (ts - startTime) / duration);
+        var eased = 1 - Math.pow(1 - p, 3);
+
+        var curL = Math.round(startLeads + (vertexLeads - startLeads) * eased);
+        var curC = Math.round(startClients + (estimatedClients - startClients) * eased);
+        var curR = Math.round(startRevenue + (estimatedRevenue - startRevenue) * eased);
+
+        renderNumbers(curL, curC, curR);
+
+        if (p < 1) {
+          countRafId = window.requestAnimationFrame(step);
+        } else {
+          countRafId = null;
+          renderNumbers(vertexLeads, estimatedClients, estimatedRevenue);
+        }
+      }
+
+      countRafId = window.requestAnimationFrame(step);
+    }
+
+    function resetButtonFeedback() {
+      if (feedbackTimer !== null) {
+        window.clearTimeout(feedbackTimer);
+        feedbackTimer = null;
+      }
+      if (submitBtn) {
+        submitBtn.classList.remove('is-updated');
+        submitBtn.textContent = 'Simular agora';
+      }
+    }
+
+    function calculateAndRender(commitClamp, fromSubmit) {
+      syncInputDisplays();
 
       var visitors = Number(visitorsInput.value) || 1200;
       var ticket = Number(ticketInput.value) || 450;
-      var currentRate = clampCurrentRate();
-      var closeRate = clampCloseRate();
+      var currentRate = getCurrentRateValue(Boolean(commitClamp));
+      var closeRate = getCloseRateValue(Boolean(commitClamp));
 
       var optimizedRate = Number(Math.max(currentRate * 2.8, 3.8).toFixed(1));
       var vertexRate = Math.min(9.5, optimizedRate);
@@ -647,30 +777,95 @@
       if (projectedRateEl) {
         projectedRateEl.textContent = 'Taxa projetada: ' + vertexRate.toFixed(1) + '%';
       }
-      if (vertexLeadsEl) vertexLeadsEl.textContent = String(vertexLeads);
       if (extraLeadsEl) {
         extraLeadsEl.textContent = '+' + extraLeads + ' vs. atual (' + currentLeads + ')';
       }
-      if (estimatedClientsEl) estimatedClientsEl.textContent = String(estimatedClients);
       if (closeBaseEl) closeBaseEl.textContent = 'Base ' + closeRate + '% fechamento';
-      if (estimatedRevenueEl) estimatedRevenueEl.textContent = formatBRL(estimatedRevenue);
 
       if (waCtaEl) {
         waCtaEl.href = buildWhatsAppLink(
-          'Olá! Simulei ' + vertexLeads + ' contatos/mês (' + visitors + ' visitas) e quero solicitar uma proposta.'
+          'Olá! Simulei ' +
+            vertexLeads +
+            ' contatos/mês (' +
+            visitors +
+            ' visitas) e quero solicitar um orçamento personalizado.'
         );
       }
 
-      if (submitBtn) {
-        submitBtn.textContent = 'Atualizado ✓';
-        if (calcTimer !== null) window.clearTimeout(calcTimer);
-        calcTimer = window.setTimeout(function () {
-          submitBtn.textContent = 'Simular agora';
-        }, 1200);
+      updateComparativeBars(currentLeads, vertexLeads);
+
+      if (fromSubmit) {
+        animateNumbers(currentLeads, vertexLeads, estimatedClients, estimatedRevenue, ticket);
+
+        if (outputCard) {
+          outputCard.classList.add('is-refreshed');
+          if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+          refreshTimer = window.setTimeout(function () {
+            outputCard.classList.remove('is-refreshed');
+          }, 650);
+        }
+
+        if (submitBtn) {
+          if (feedbackTimer !== null) window.clearTimeout(feedbackTimer);
+          submitBtn.classList.add('is-updated');
+          submitBtn.textContent = 'Simulação atualizada ✓';
+          feedbackTimer = window.setTimeout(resetButtonFeedback, 1600);
+        }
+
+        if (outputCard && window.innerWidth < 1024 && typeof outputCard.scrollIntoView === 'function') {
+          var rect = outputCard.getBoundingClientRect();
+          var vh = window.innerHeight || 800;
+          if (rect.top > vh * 0.72 || rect.bottom < 0) {
+            outputCard.scrollIntoView({
+              behavior: prefersReducedMotion ? 'auto' : 'smooth',
+              block: 'nearest',
+            });
+          }
+        }
+      } else {
+        if (countRafId !== null) {
+          window.cancelAnimationFrame(countRafId);
+          countRafId = null;
+        }
+        renderNumbers(vertexLeads, estimatedClients, estimatedRevenue);
+        resetButtonFeedback();
       }
+    }
+
+    visitorsInput.addEventListener('input', function () {
+      calculateAndRender(false, false);
+    });
+    visitorsInput.addEventListener('change', function () {
+      calculateAndRender(true, false);
     });
 
-    syncInputDisplays();
+    ticketInput.addEventListener('input', function () {
+      calculateAndRender(false, false);
+    });
+    ticketInput.addEventListener('change', function () {
+      calculateAndRender(true, false);
+    });
+
+    currentRateInput.addEventListener('input', function () {
+      calculateAndRender(false, false);
+    });
+    currentRateInput.addEventListener('change', function () {
+      calculateAndRender(true, false);
+    });
+
+    closeRateInput.addEventListener('input', function () {
+      calculateAndRender(false, false);
+    });
+    closeRateInput.addEventListener('change', function () {
+      calculateAndRender(true, false);
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      calculateAndRender(true, true);
+    });
+
+    calculateAndRender(true, false);
   }
 
   /* ========================================================================
@@ -682,42 +877,42 @@
         traditionalBadge: 'Modelo Lento',
         vertexBadge: 'Proposta Sob Medida',
         traditional: [
-          'Valores altos e pacotes engessados que pesam no caixa',
+          'Valores engessados que não consideram a complexidade real do negócio',
           'Templates genéricos que deixam você igual à concorrência',
           'Formulários frios que esfriam o pedido na hora',
         ],
         vertex: [
-          'Proposta personalizada e acessível para o seu porte',
+          'Orçamento personalizado conforme complexidade e funcionalidades',
           'Visual exclusivo adaptado à identidade do seu negócio',
           'Botão direto para o WhatsApp e bônus Link na Bio grátis',
         ],
       },
       tempo: {
         traditionalBadge: 'Demora Semanas',
-        vertexBadge: 'Fluxo Direto',
+        vertexBadge: 'Até 7 dias úteis*',
         traditional: [
           'Reuniões longas antes de ver qualquer prévia visual',
           'Retrabalho lento para o site abrir bem no celular',
-          'Semanas perdendo contatos por falta de presença profissional',
+          'Semanas sem clareza de prazo nem de revisões inclusas',
         ],
         vertex: [
-          'Alinhamento objetivo no WhatsApp sem reuniões cansativas',
-          'Layout pensado primeiro para quem navega no smartphone',
-          'Publicação rápida assim que você aprovar o resultado',
+          'Entrega em até 7 dias úteis* mediante envio de materiais e aprovações',
+          '2 rodadas de revisão inclusas antes da publicação final',
+          '15 dias de suporte após a entrega para ajustes pós-publicação',
         ],
       },
       risco: {
         traditionalBadge: 'Custos Ocultos',
         vertexBadge: 'Decisão Segura',
         traditional: [
-          'Orçamento fechado sem entender sua real necessidade',
-          'Dúvidas sobre domínio, bônus e custos extras depois',
+          'Dúvidas sobre quem paga domínio, hospedagem e serviços externos',
+          'Falta de clareza sobre suporte pós-entrega e garantia',
           'Sites montados em pacotes genéricos de plataforma pronta',
         ],
         vertex: [
-          'Construção do site 100% feita pelo nosso time, com valor personalizado',
-          'Bônus Link na Bio grátis via Wix (pequena mensalidade p/ domínio por 1 ano ou 3)',
-          'Tudo explicado com clareza antes de qualquer aceite',
+          'Desenvolvimento 100% feito pelo nosso time com orçamento personalizado',
+          'Bônus Link na Bio grátis via Wix (1 ano R$ 16/mês ou 3 anos R$ 11/mês)',
+          'Hospedagem/domínio contratados direto pelo cliente com nossa orientação',
         ],
       },
     };
@@ -806,17 +1001,21 @@
   function initQualificationScratch() {
     var canvas = document.getElementById('scratch-canvas');
     var stage = document.getElementById('scratch-stage');
+    var prizeLayer = stage ? stage.querySelector('.scratch-prize-layer') : null;
     var badge = document.getElementById('scratch-badge');
     var resetBtn = document.getElementById('scratch-reset-btn');
     var copyBtn = document.getElementById('copy-coupon-btn');
     var copyText = document.getElementById('copy-coupon-text');
     var copyIconCopy = document.getElementById('copy-coupon-icon-copy');
     var copyIconCheck = document.getElementById('copy-coupon-icon-check');
+    var footerNoteEl = document.getElementById('scratch-footer-note');
+    var scratchWaCtaEl = document.getElementById('scratch-wa-cta');
 
     var giftToggle = document.getElementById('gift-drawer-toggle');
     var giftPanel = document.getElementById('gift-drawer-panel');
     var giftPlus = document.getElementById('gift-drawer-plus');
     var giftReserveBtn = document.getElementById('gift-reserve-btn');
+    var giftCodeLabel = document.getElementById('gift-code-label');
 
     var giftOpen = false;
     function setGiftOpen(open) {
@@ -838,13 +1037,33 @@
       });
     }
 
+    function copyTextFallback(text) {
+      var textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {}
+      document.body.removeChild(textarea);
+    }
+
     var copyTimer = null;
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
+        if (copyBtn.disabled) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText('LINKBIO').catch(function () {});
+          navigator.clipboard.writeText('LINKBIO').catch(function () {
+            copyTextFallback('LINKBIO');
+          });
+        } else {
+          copyTextFallback('LINKBIO');
         }
-        if (copyText) copyText.textContent = 'Código LINKBIO copiado!';
+
+        if (copyText) copyText.textContent = 'LINKBIO copiado!';
         if (copyIconCopy) copyIconCopy.hidden = true;
         if (copyIconCheck) copyIconCheck.hidden = false;
 
@@ -877,7 +1096,27 @@
         badge.classList.toggle('is-revealed', revealed);
       }
       if (stage) stage.classList.toggle('is-revealed', revealed);
+      if (prizeLayer) prizeLayer.setAttribute('aria-hidden', revealed ? 'false' : 'true');
+      if (copyBtn) copyBtn.disabled = !revealed;
       canvas.classList.toggle('is-revealed', revealed);
+
+      if (giftCodeLabel) {
+        giftCodeLabel.textContent = revealed
+          ? 'Código liberado: LINKBIO'
+          : 'Código revelado após raspar o cartão';
+      }
+      if (footerNoteEl) {
+        footerNoteEl.textContent = revealed
+          ? 'Envie o código LINKBIO ao solicitar seu orçamento.'
+          : 'Raspe o cartão acima para revelar o código do seu bônus.';
+      }
+      if (scratchWaCtaEl) {
+        scratchWaCtaEl.href = buildWhatsAppLink(
+          revealed
+            ? 'Olá! Liberei o código LINKBIO e gostaria de solicitar um orçamento personalizado para desenvolver meu site + bônus Link na Bio grátis.'
+            : 'Olá! Gostaria de solicitar um orçamento personalizado para desenvolver meu site com a Vertex Web.'
+        );
+      }
     }
 
     var logicalWidth = 720;
@@ -944,6 +1183,8 @@
       ctx.fillStyle = '#A1A1AA';
       ctx.font = '500 ' + subSize + 'px "Montserrat", system-ui, sans-serif';
       ctx.fillText('Deslize com o dedo ou o mouse', logicalWidth / 2, logicalHeight / 2 + 14);
+
+      if (stage) stage.classList.add('is-ready');
     }
 
     function evaluateProgress() {
@@ -1031,6 +1272,14 @@
 
     initScratchLayer();
     var lastCanvasWidth = logicalWidth;
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () {
+        if (!isRevealed && strokeCount === 0) {
+          initScratchLayer();
+          lastCanvasWidth = logicalWidth;
+        }
+      });
+    }
     if (window.addEventListener) {
       window.addEventListener('resize', function () {
         if (isRevealed || strokeCount > 0) return;
@@ -1044,7 +1293,7 @@
   }
 
   /* ========================================================================
-     9. FAQ Accordion (#faq)
+     9. FAQ Accordion (#faq — multiple items open simultaneously)
      ======================================================================== */
   function initFaqAccordion() {
     var faqList = document.getElementById('faq-list');
@@ -1057,168 +1306,157 @@
       if (!trigger || !panel) return;
 
       trigger.addEventListener('click', function () {
-        var wasOpen = item.classList.contains('is-open');
-
-        items.forEach(function (other) {
-          var otherTrigger = other.querySelector('.faq-trigger');
-          var otherPanel = other.querySelector('.faq-answer-panel');
-          other.classList.remove('is-open');
-          if (otherTrigger) otherTrigger.setAttribute('aria-expanded', 'false');
-          if (otherPanel) otherPanel.hidden = true;
-        });
-
-        if (!wasOpen) {
-          item.classList.add('is-open');
-          trigger.setAttribute('aria-expanded', 'true');
-          panel.hidden = false;
-        }
+        var nextOpen = !item.classList.contains('is-open');
+        item.classList.toggle('is-open', nextOpen);
+        trigger.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        panel.hidden = !nextOpen;
       });
     });
   }
 
   /* ========================================================================
-     10. Bottom Scroll Quick Preselect Bar (#sctaQuickPreselect)
+     10. Floating Scroll-Up Commercial Bar (#sctaMilestone65)
      ======================================================================== */
-  function initQuickPreselectBar() {
-    var bar = document.getElementById('sctaQuickPreselect');
-    var morphBtn = document.getElementById('scta-morph-btn');
-    var labelEl = document.getElementById('scta-btn-label');
-    var topicBtns = document.querySelectorAll('[data-scta-topic]');
+  function initMilestone65Bar() {
+    var bar = document.getElementById('sctaMilestone65');
+    var btn = bar ? bar.querySelector('[data-m65-morph]') : null;
+    var label = btn ? btn.querySelector('.scta-label') : null;
+    if (!bar || !btn || !label) return;
 
-    if (!bar || !morphBtn) return;
+    btn.href = buildWhatsAppLink(
+      'Olá! Gostaria de solicitar um orçamento personalizado para desenvolver meu site com a Vertex Web.'
+    );
 
-    var TOPICS = {
-      orcamento: {
-        url: buildWhatsAppLink(
-          'Olá! Quero solicitar uma proposta acessível para o site da minha empresa.'
-        ),
-        steps: [
-          { cta: false, text: 'Solicitar no WhatsApp' },
-          { cta: true, text: 'Pedir proposta →' },
-          { cta: false, text: 'Bônus Link na Bio grátis' },
-          { cta: true, text: 'Chamar agora →' },
-        ],
-      },
-      duvidas: {
-        url: buildWhatsAppLink(
-          'Olá! Tenho uma dúvida rápida antes de solicitar minha proposta.'
-        ),
-        steps: [
-          { cta: false, text: 'Tirar dúvidas' },
-          { cta: true, text: 'Chamar no WhatsApp →' },
-          { cta: false, text: 'Sem compromisso' },
-          { cta: true, text: 'Conversar agora →' },
-        ],
-      },
-    };
-
-    var currentTopicKey = 'orcamento';
-    var stepIdx = 0;
+    var showCta = false;
     var paused = false;
-    var hiddenByScroll = false;
-    var inCtaSection = false;
+    var hasScrolledUp = false;
+    var isHeroCtaVisible = true;
+    var isClosingCtaVisible = false;
+    var isFooterCtaVisible = false;
+    var lastY = Math.max(0, window.scrollY || 0);
+    var rafId = null;
 
-    function renderBarStep() {
-      var topic = TOPICS[currentTopicKey] || TOPICS.orcamento;
-      var step = topic.steps[stepIdx % topic.steps.length];
+    var heroCta = document.querySelector('#inicio .hero-primary-cta');
+    var closingCtaSection = document.getElementById('oferta-final');
+    var footerTopBar = document.querySelector('.footer-top-bar');
+    var projectModal = document.getElementById('project-modal');
 
-      morphBtn.href = topic.url;
-      morphBtn.classList.toggle('is-cta', step.cta);
-      if (labelEl) labelEl.textContent = step.text;
+    var prefersReducedMotion =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function isElementInViewport(el) {
+      if (!el) return false;
+      var rect = el.getBoundingClientRect();
+      var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+      return rect.top < vh - 24 && rect.bottom > 24;
     }
 
-    function syncBarVisibility() {
-      bar.classList.toggle('is-hidden', hiddenByScroll || inCtaSection);
+    isHeroCtaVisible = isElementInViewport(heroCta);
+    isClosingCtaVisible = isElementInViewport(closingCtaSection);
+    isFooterCtaVisible = isElementInViewport(footerTopBar);
+
+    function syncVisibility() {
+      var y = Math.max(0, window.scrollY || 0);
+      var modalOpen = Boolean(projectModal && !projectModal.hidden);
+      var shouldHide =
+        !hasScrolledUp ||
+        y < 140 ||
+        isHeroCtaVisible ||
+        isClosingCtaVisible ||
+        isFooterCtaVisible ||
+        modalOpen;
+
+      bar.classList.toggle('is-hidden', shouldHide);
     }
 
-    topicBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var nextKey = btn.getAttribute('data-scta-topic');
-        if (!nextKey || !TOPICS[nextKey]) return;
-        currentTopicKey = nextKey;
-        stepIdx = 0;
+    if (!prefersReducedMotion) {
+      window.setInterval(function () {
+        if (paused || document.hidden || bar.classList.contains('is-hidden')) return;
+        showCta = !showCta;
+        btn.classList.toggle('is-cta', showCta);
+        label.textContent = showCta ? 'Chamar agora →' : 'Pedir orçamento';
+      }, 2800);
+    }
 
-        topicBtns.forEach(function (pill) {
-          pill.classList.toggle('is-active', pill.getAttribute('data-scta-topic') === nextKey);
-        });
+    ['mouseenter', 'focusin', 'touchstart'].forEach(function (ev) {
+      btn.addEventListener(
+        ev,
+        function () {
+          paused = true;
+        },
+        ev === 'touchstart' ? { passive: true } : false
+      );
+    });
 
-        renderBarStep();
+    ['mouseleave', 'focusout'].forEach(function (ev) {
+      btn.addEventListener(ev, function () {
+        paused = false;
       });
     });
 
-    morphBtn.addEventListener('mouseenter', function () {
-      paused = true;
-    });
-    morphBtn.addEventListener('mouseleave', function () {
-      paused = false;
-    });
-    morphBtn.addEventListener('focus', function () {
-      paused = true;
-    });
-    morphBtn.addEventListener('blur', function () {
-      paused = false;
-    });
-    morphBtn.addEventListener(
-      'touchstart',
-      function () {
-        paused = true;
-      },
-      { passive: true }
-    );
+    if (typeof IntersectionObserver !== 'undefined') {
+      var ctaObserver = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.target === heroCta) {
+              isHeroCtaVisible = entry.isIntersecting;
+            } else if (entry.target === closingCtaSection) {
+              isClosingCtaVisible = entry.isIntersecting;
+            } else if (entry.target === footerTopBar) {
+              isFooterCtaVisible = entry.isIntersecting;
+            }
+          });
+          syncVisibility();
+        },
+        { threshold: 0.05 }
+      );
 
-    window.setInterval(function () {
-      if (!paused) {
-        var len = TOPICS[currentTopicKey].steps.length;
-        stepIdx = (stepIdx + 1) % len;
-        renderBarStep();
-      }
-    }, 2800);
+      if (heroCta) ctaObserver.observe(heroCta);
+      if (closingCtaSection) ctaObserver.observe(closingCtaSection);
+      if (footerTopBar) ctaObserver.observe(footerTopBar);
+    } else {
+      isHeroCtaVisible = isElementInViewport(heroCta);
+      isClosingCtaVisible = isElementInViewport(closingCtaSection);
+      isFooterCtaVisible = isElementInViewport(footerTopBar);
+    }
 
-    var lastY = window.scrollY;
-    var rafId = null;
+    if (projectModal && typeof MutationObserver !== 'undefined') {
+      var modalObserver = new MutationObserver(syncVisibility);
+      modalObserver.observe(projectModal, {
+        attributes: true,
+        attributeFilter: ['hidden'],
+      });
+    }
 
-    function syncScroll() {
+    function onScrollFrame() {
       rafId = null;
-      var y = window.scrollY;
-      if (y > lastY + 4 && y > 80) {
-        if (!hiddenByScroll) {
-          hiddenByScroll = true;
-          syncBarVisibility();
-        }
-      } else if (y < lastY - 4) {
-        if (hiddenByScroll) {
-          hiddenByScroll = false;
-          syncBarVisibility();
-        }
+      var y = Math.max(0, window.scrollY || 0);
+      if (y < lastY - 4) {
+        hasScrolledUp = true;
+      } else if (y > lastY + 4) {
+        hasScrolledUp = false;
       }
+
+      if (typeof IntersectionObserver === 'undefined') {
+        isHeroCtaVisible = isElementInViewport(heroCta);
+        isClosingCtaVisible = isElementInViewport(closingCtaSection);
+        isFooterCtaVisible = isElementInViewport(footerTopBar);
+      }
+
       lastY = y;
+      syncVisibility();
     }
 
     window.addEventListener(
       'scroll',
       function () {
         if (rafId === null) {
-          rafId = window.requestAnimationFrame(syncScroll);
+          rafId = window.requestAnimationFrame(onScrollFrame);
         }
       },
       { passive: true }
     );
-
-    var ctaSection = document.getElementById('oferta-final');
-    if (ctaSection && typeof IntersectionObserver !== 'undefined') {
-      var observer = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            inCtaSection = entry.isIntersecting;
-            syncBarVisibility();
-          });
-        },
-        { threshold: 0.15 }
-      );
-      observer.observe(ctaSection);
-    }
-
-    renderBarStep();
   }
 
   /* ========================================================================
@@ -1244,7 +1482,7 @@
     initProcessComparator();
     initQualificationScratch();
     initFaqAccordion();
-    initQuickPreselectBar();
+    initMilestone65Bar();
     initFooterYear();
   }
 
